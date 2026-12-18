@@ -2541,6 +2541,69 @@ document.addEventListener("keydown", (event: KeyboardEvent) => {
     'input, textarea, select, button, [contenteditable="true"], [role="textbox"]'
   )) return;
 
+  /* COSMODOC_CLEAR_CELL_088
+     Delete clears cell contents without changing geometry,
+     formatting, selection, or keyboard navigation.
+  */
+  if (event.key === "Delete") {
+    if (target?.closest(".worksheet-image-interactive")) return;
+
+    const selected = grid.querySelector<HTMLElement>(
+      `[data-cell="${activeCell}"]`
+    );
+
+    if (!selected || grid.querySelector(".cell.editing")) return;
+
+    event.preventDefault();
+
+    const worksheet =
+      loadedWorkbook?.getWorksheet(activeSheetName);
+
+    const workbookCell =
+      worksheet?.getCell(activeCell);
+
+    const address =
+      workbookCell?.isMerged
+        ? workbookCell.master.address
+        : activeCell;
+
+    const addresses = new Set<string>([address, activeCell]);
+
+    // Prevent existing merged aliases from restoring old contents.
+    if (worksheet && workbookCell?.isMerged) {
+      for (const id of cellValues.keys()) {
+        const candidate = worksheet.getCell(id);
+
+        if (
+          candidate.isMerged &&
+          candidate.master.address === address
+        ) {
+          addresses.add(id);
+        }
+      }
+    }
+
+    for (const id of addresses) {
+      // Keep an explicit empty entry for workbook serialization.
+      cellValues.set(id, "");
+
+      const rendered = grid.querySelector<HTMLElement>(
+        `[data-cell="${id}"]`
+      );
+
+      if (rendered) rendered.textContent = "";
+    }
+
+    formulaInput.value = "";
+    dirtyState.textContent = "MUTATED";
+
+    refreshFormulaDisplays();
+
+    statusText.textContent = `CLEARED // ${activeCell}`;
+    return;
+  }
+
+
   /* COSMODOC_WASD_072
      Arrow keys and WASD share the same navigation engine.
      Text editing remains protected by the focus guard above.
@@ -3007,7 +3070,7 @@ function writeSheetStateToWorksheet(
      * Do not coerce "" into numeric zero.
      */
     if (value === "") {
-      cell.value = "";
+      cell.value = null;
       continue;
     }
 
